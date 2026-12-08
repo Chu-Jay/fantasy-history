@@ -417,6 +417,57 @@ function describeScenarioPattern(pattern,games,year){
     return v===0?`${a} beats ${b}`:v===1?`${b} beats ${a}`:`${a} ties ${b}`;
   }).filter(Boolean).join(' AND ');
 }
+
+function describeScenarioPatternGroup(patterns,games,year){
+  const remaining=new Set(patterns.map((_,i)=>i)),phrases=[];
+  const keyWithout=(p,a,b)=>p.map((v,i)=>i===a||i===b?'*':v).join(',');
+  const noLoss=(gameIndex,outcome)=>{
+    const g=games[gameIndex],a=teamInfo(year,g.a,g.a).team,b=teamInfo(year,g.b,g.b).team;
+    return outcome===0?`${a} beats or ties ${b}`:`${b} beats or ties ${a}`;
+  };
+  // Combine the three exact branches where both selected teams avoid a loss,
+  // but their matchups cannot both finish tied.
+  for(let a=0;a<games.length;a++)for(let b=a+1;b<games.length;b++){
+    const groups=new Map();
+    for(const idx of remaining){
+      const p=patterns[idx];
+      if(p[a]===-1||p[b]===-1)continue;
+      const k=keyWithout(p,a,b);
+      if(!groups.has(k))groups.set(k,new Map());
+      groups.get(k).set(`${p[a]},${p[b]}`,idx);
+    }
+    for(const [projection,group] of groups.entries()){
+      const coversBothTies=[...remaining].some(idx=>{
+        const p=patterns[idx];
+        return keyWithout(p,a,b)===projection&&
+          ((p[a]===2&&p[b]===2)||(p[a]===-1&&(p[b]===-1||p[b]===2))||(p[b]===-1&&p[a]===2));
+      });
+      if(coversBothTies)continue;
+      for(const winA of [0,1])for(const winB of [0,1]){
+        const ids=[
+          group.get(`${winA},${winB}`),
+          group.get(`${winA},2`),
+          group.get(`2,${winB}`)
+        ];
+        if(ids.some(x=>x===undefined)||new Set(ids).size!==3)continue;
+        if(ids.some(x=>!remaining.has(x)))continue;
+        ids.forEach(x=>remaining.delete(x));
+        phrases.push(`${noLoss(a,winA)} and ${noLoss(b,winB)}, but the two matchups cannot both end in ties`);
+      }
+    }
+  }
+  for(const idx of remaining)phrases.push(describeScenarioPattern(patterns[idx],games,year));
+  return phrases.filter(Boolean);
+}
+
+function replaceScenarioOwners(text,owners,year){
+  const mapping=new Map(owners.map(owner=>[owner,teamInfo(year,owner,owner).team]));
+  const names=[...mapping.keys()].filter(Boolean).sort((a,b)=>b.length-a.length);
+  if(!names.length)return text;
+  const escaped=names.map(name=>name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  return text.replace(new RegExp(escaped.join('|'),'g'),name=>mapping.get(name));
+}
+
 function renderNextWeekScenarios(){
   const root=document.querySelector('#playoffScenarios');if(!root)return;
   const year=currentPlayoffYear(),pairs=regularGamePairs(year),remaining=pairs.filter(g=>!g.played);
@@ -435,10 +486,29 @@ function renderNextWeekScenarios(){
     const data=scenarioResult;
     const entry=data.scenarios.find(e=>e.owner===selectedScenarioOwner);
     const levels=entry?.levels||[];
-    const blocks=levels.map(level=>`<div class="scenario-milestone"><h4>${esc(level.label)}</h4>${level.patterns.map(p=>{
-      const result=data.finalWeek?[describeScenarioPattern(p.pattern,data.games,year),...p.conditions].filter(Boolean).join(' AND '):describeScenarioPattern(p,data.games,year);
-      return `<p>${esc(result)}</p>`;
-    }).join('')}</div>`).join('');
+    
+const blocks=levels.map(level=>{
+  let paragraphs=[];
+  if(data.finalWeek){
+    const groups=new Map();
+    for(const p of level.patterns){
+      const conditions=(p.conditions||[]).map(c=>replaceScenarioOwners(c,data.owners,year));
+      const key=conditions.join('\\u0000');
+      if(!groups.has(key))groups.set(key,{conditions,patterns:[]});
+      groups.get(key).patterns.push(p.pattern);
+    }
+    for(const group of groups.values()){
+      const outcomePhrases=describeScenarioPatternGroup(group.patterns,data.games,year);
+      const outcomeText=outcomePhrases.join(' OR ');
+      const result=[outcomeText,...group.conditions].filter(Boolean).join(' AND ');
+      if(result)paragraphs.push(result);
+    }
+  }else{
+    paragraphs=describeScenarioPatternGroup(level.patterns,data.games,year);
+  }
+  return `<div class="scenario-milestone"><h4>${esc(level.label)}</h4>${paragraphs.map(result=>`<p>${esc(result)}</p>`).join('')}</div>`;
+}).join('');
+
     target.innerHTML=(data.finalWeek?'<p class="muted scenario-explanation">Week 14 conditions use exact Points For and Points Against, including multi-team H2H and unresolved coin flips.</p>':'<p class="muted scenario-explanation">Results are verified against every feasible remaining win, loss, and tie.</p>')+(blocks||'<p class="muted scenario-empty">No clinching/elimination scenarios found for this team.</p>');
   }
   if(!window.Worker){root.innerHTML=header+'<p class="muted">This browser does not support background scenario calculations.</p>';return}
