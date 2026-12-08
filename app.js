@@ -418,47 +418,215 @@ function describeScenarioPattern(pattern,games,year){
   }).filter(Boolean).join(' AND ');
 }
 
+
 function describeScenarioPatternGroup(patterns,games,year){
-  const remaining=new Set(patterns.map((_,i)=>i)),phrases=[];
-  const keyWithout=(p,a,b)=>p.map((v,i)=>i===a||i===b?'*':v).join(',');
-  const noLoss=(gameIndex,outcome)=>{
-    const g=games[gameIndex],a=teamInfo(year,g.a,g.a).team,b=teamInfo(year,g.b,g.b).team;
-    return outcome===0?`${a} beats or ties ${b}`:`${b} beats or ties ${a}`;
+  const remaining=new Set(patterns.map((_,i)=>i));
+  const phrases=[];
+
+  const teamNames=(gameIndex)=>{
+    const g=games[gameIndex];
+    return {
+      a:teamInfo(year,g.a,g.a).team,
+      b:teamInfo(year,g.b,g.b).team
+    };
   };
-  // Combine the three exact branches where both selected teams avoid a loss,
-  // but their matchups cannot both finish tied.
-  for(let a=0;a<games.length;a++)for(let b=a+1;b<games.length;b++){
-    const groups=new Map();
-    for(const idx of remaining){
-      const p=patterns[idx];
-      if(p[a]===-1||p[b]===-1)continue;
-      const k=keyWithout(p,a,b);
-      if(!groups.has(k))groups.set(k,new Map());
-      groups.get(k).set(`${p[a]},${p[b]}`,idx);
-    }
-    for(const [projection,group] of groups.entries()){
-      const coversBothTies=[...remaining].some(idx=>{
+
+  // First recognize the useful three-branch expression:
+  // A wins/B wins, A wins/tie, or tie/B wins.
+  // This is exactly equivalent to both selected teams avoiding
+  // a loss, with at least one of them winning.
+  const keyWithout=(p,a,b)=>
+    p.map((v,i)=>i===a||i===b?'*':v).join(',');
+
+  for(let a=0;a<games.length;a++){
+    for(let b=a+1;b<games.length;b++){
+      const groups=new Map();
+
+      for(const idx of remaining){
         const p=patterns[idx];
-        return keyWithout(p,a,b)===projection&&
-          ((p[a]===2&&p[b]===2)||(p[a]===-1&&(p[b]===-1||p[b]===2))||(p[b]===-1&&p[a]===2));
-      });
-      if(coversBothTies)continue;
-      for(const winA of [0,1])for(const winB of [0,1]){
-        const ids=[
-          group.get(`${winA},${winB}`),
-          group.get(`${winA},2`),
-          group.get(`2,${winB}`)
-        ];
-        if(ids.some(x=>x===undefined)||new Set(ids).size!==3)continue;
-        if(ids.some(x=>!remaining.has(x)))continue;
-        ids.forEach(x=>remaining.delete(x));
-        phrases.push(`${noLoss(a,winA)} and ${noLoss(b,winB)}, but the two matchups cannot both end in ties`);
+        if(p[a]===-1||p[b]===-1)continue;
+
+        const projection=keyWithout(p,a,b);
+        if(!groups.has(projection))groups.set(projection,new Map());
+
+        groups.get(projection).set(`${p[a]},${p[b]}`,idx);
+      }
+
+      for(const group of groups.values()){
+        for(const outcomeA of [0,1]){
+          for(const outcomeB of [0,1]){
+            const ids=[
+              group.get(`${outcomeA},${outcomeB}`),
+              group.get(`${outcomeA},2`),
+              group.get(`2,${outcomeB}`)
+            ];
+
+            if(ids.some(x=>x===undefined))continue;
+            if(new Set(ids).size!==3)continue;
+            if(ids.some(x=>!remaining.has(x)))continue;
+
+            ids.forEach(x=>remaining.delete(x));
+
+            const teamA=teamNames(a);
+            const teamB=teamNames(b);
+
+            const noLossA=outcomeA===0?teamA.a:teamA.b;
+            const noLossB=outcomeB===0?teamB.a:teamB.b;
+
+            phrases.push(
+              `Both ${noLossA} and ${noLossB} must avoid a loss, and at least one must win`
+            );
+          }
+        }
       }
     }
   }
-  for(const idx of remaining)phrases.push(describeScenarioPattern(patterns[idx],games,year));
-  return phrases.filter(Boolean);
+
+  // Convert each remaining pattern into a set of allowed outcomes
+  // for every matchup. -1 means all three outcomes are allowed.
+  const ALL=[0,1,2];
+
+  function toTerm(pattern){
+    return pattern.map(v=>v===-1?ALL.slice():[v]);
+  }
+
+  function termKey(term){
+    return JSON.stringify(term);
+  }
+
+  function isSubset(a,b){
+    return a.every((allowed,i)=>
+      allowed.every(v=>b[i].includes(v))
+    );
+  }
+
+  // Remove duplicate terms and terms already covered by
+  // a broader term.
+  function simplifyTerms(terms){
+    const unique=[...new Map(
+      terms.map(t=>[termKey(t),t])
+    ).values()];
+
+    return unique.filter((term,i)=>
+      !unique.some((other,j)=>
+        i!==j &&
+        isSubset(term,other) &&
+        !isSubset(other,term)
+      )
+    );
+  }
+
+  // Generalized multi-outcome minimization.
+  // Two terms can merge when every matchup but one has
+  // exactly the same allowed outcomes. Their differing
+  // matchup's allowed outcomes are then combined.
+  function minimize(terms){
+    let current=simplifyTerms(terms);
+    let changed=true;
+
+    while(changed){
+      changed=false;
+      const used=new Set();
+      const next=[];
+
+      for(let i=0;i<current.length;i++){
+        if(used.has(i))continue;
+
+        let merged=false;
+
+        for(let j=i+1;j<current.length;j++){
+          if(used.has(j))continue;
+
+          const left=current[i];
+          const right=current[j];
+
+          let differing=-1;
+          let compatible=true;
+
+          for(let k=0;k<left.length;k++){
+            if(JSON.stringify(left[k])===JSON.stringify(right[k]))continue;
+
+            if(differing!==-1){
+              compatible=false;
+              break;
+            }
+
+            differing=k;
+          }
+
+          if(!compatible||differing===-1)continue;
+
+          const combined=left.map((values,k)=>
+            k===differing
+              ? [...new Set([...values,...right[k]])].sort()
+              : values.slice()
+          );
+
+          used.add(i);
+          used.add(j);
+          next.push(combined);
+          changed=true;
+          merged=true;
+          break;
+        }
+
+        if(!merged&&!used.has(i)){
+          used.add(i);
+          next.push(current[i]);
+        }
+      }
+
+      current=simplifyTerms(next);
+    }
+
+    return current;
+  }
+
+  // Describe each minimized term using team names.
+  function describeTerm(term){
+    const conditions=[];
+
+    for(let i=0;i<term.length;i++){
+      const allowed=term[i];
+      if(allowed.length===3)continue;
+
+      const {a,b}=teamNames(i);
+      const key=allowed.slice().sort().join(',');
+
+      if(key==='0'){
+        conditions.push(`${a} beats ${b}`);
+      }else if(key==='1'){
+        conditions.push(`${b} beats ${a}`);
+      }else if(key==='2'){
+        conditions.push(`${a} ties ${b}`);
+      }else if(key==='0,2'){
+        conditions.push(`${a} beats or ties ${b}`);
+      }else if(key==='1,2'){
+        conditions.push(`${b} beats or ties ${a}`);
+      }else if(key==='0,1'){
+        conditions.push(`either ${a} or ${b} wins (no tie)`);
+      }
+    }
+
+    return conditions.length
+      ?conditions.join(' AND ')
+      :'Any remaining matchup outcome qualifies';
+  }
+
+  const remainingTerms=[...remaining].map(idx=>
+    toTerm(patterns[idx])
+  );
+
+  const minimized=minimize(remainingTerms);
+
+  for(const term of minimized){
+    const description=describeTerm(term);
+    if(description)phrases.push(description);
+  }
+
+  return [...new Set(phrases)];
 }
+
 
 function replaceScenarioOwners(text,owners,year){
   const mapping=new Map(owners.map(owner=>[owner,teamInfo(year,owner,owner).team]));
