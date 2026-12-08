@@ -668,7 +668,9 @@ const blocks=levels.map(level=>{
     for(const group of groups.values()){
       const outcomePhrases=describeScenarioPatternGroup(group.patterns,data.games,year);
       const outcomeText=outcomePhrases.join(' OR ');
-      const result=[outcomeText,...group.conditions].filter(Boolean).join(' AND ');
+const result=group.conditions.length
+  ? `(${outcomeText}) AND ${group.conditions.join(' AND ')}`
+  : outcomeText;
       if(result)paragraphs.push(result);
     }
   }else{
