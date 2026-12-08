@@ -657,23 +657,73 @@ function renderNextWeekScenarios(){
     
 const blocks=levels.map(level=>{
   let paragraphs=[];
-  if(data.finalWeek){
-    const groups=new Map();
-    for(const p of level.patterns){
-      const conditions=(p.conditions||[]).map(c=>replaceScenarioOwners(c,data.owners,year));
-      const key=conditions.join('\\u0000');
-      if(!groups.has(key))groups.set(key,{conditions,patterns:[]});
-      groups.get(key).patterns.push(p.pattern);
+  
+if(data.finalWeek){
+  const groups=new Map();
+
+  for(const p of level.patterns){
+    const conditions=(p.conditions||[])
+      .map(c=>replaceScenarioOwners(c,data.owners,year));
+
+    const outcomePhrases=describeScenarioPatternGroup(
+      [p.pattern],
+      data.games,
+      year
+    );
+
+    const outcomeKey=outcomePhrases.slice().sort().join('\u0000');
+
+    if(!groups.has(outcomeKey)){
+      groups.set(outcomeKey,{
+        outcomePhrases,
+        conditionGroups:[]
+      });
     }
-    for(const group of groups.values()){
-      const outcomePhrases=describeScenarioPatternGroup(group.patterns,data.games,year);
-      const outcomeText=outcomePhrases.join(' OR ');
-const result=group.conditions.length
-  ? `(${outcomeText}) AND ${group.conditions.join(' AND ')}`
-  : outcomeText;
-      if(result)paragraphs.push(result);
+
+    const group=groups.get(outcomeKey);
+    const conditionKey=conditions.slice().sort().join('\u0000');
+
+    if(!group.conditionGroups.some(
+      existing=>existing.key===conditionKey
+    )){
+      group.conditionGroups.push({
+        key:conditionKey,
+        conditions
+      });
     }
-  }else{
+  }
+
+  for(const group of groups.values()){
+    const outcomeText=group.outcomePhrases.join(' OR ');
+
+    // If any branch has no scoring restriction, the outcome
+    // expression itself is sufficient.
+    const hasUnrestrictedBranch=group.conditionGroups.some(
+      item=>item.conditions.length===0
+    );
+
+    let result;
+
+    if(hasUnrestrictedBranch){
+      result=outcomeText;
+    }else{
+      const scoreAlternatives=group.conditionGroups.map(item=>
+        item.conditions.length
+          ? `(${item.conditions.join(' AND ')})`
+          : ''
+      ).filter(Boolean);
+
+      const scoreText=scoreAlternatives.length===1
+        ? scoreAlternatives[0]
+        : `(${scoreAlternatives.join(' OR ')})`;
+
+      result=`(${outcomeText}) AND ${scoreText}`;
+    }
+
+    if(result)paragraphs.push(result);
+  }
+}
+else{
     paragraphs=describeScenarioPatternGroup(level.patterns,data.games,year);
   }
   return `<div class="scenario-milestone"><h4>${esc(level.label)}</h4>${paragraphs.map(result=>`<p>${esc(result)}</p>`).join('')}</div>`;
