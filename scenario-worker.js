@@ -46,8 +46,7 @@ const total=states.length;
   {
     cap:600000,
     includePF:msg.includePF!==false,
-    includePA:msg.includePA!==false
-  }
+includePA:msg.includePF!==false && msg.includePA!==false  }
 );
           if(!fs)throw Error('No feasible Week 14 scores for these outcomes.');
           finalStates.push({outcomes:states[at].outcomes,state:fs});nodes+=fs.nodes;
