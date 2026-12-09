@@ -26,7 +26,11 @@ self.onmessage=function(event){
     }
     const games=config.games.filter(g=>!g.played&&g.week===config.firstWeek);
     if(games.length>6){postMessage({type:'error',token:msg.token,message:'Too many unfinished games in one week.'});return}
-    const states=ScenarioCore.stateAssignments(games,config.n),total=states.length;
+    const allStates=ScenarioCore.stateAssignments(games,config.n);
+const states=msg.includeTies===false
+  ?allStates.filter(state=>state.outcomes.every(outcome=>outcome!==2))
+  :allStates;
+const total=states.length;
     const finalWeek=config.firstWeek===14;
     const finalStates=[];
     let at=0,nodes=0;
