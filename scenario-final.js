@@ -72,7 +72,7 @@ function comparison(data,db,i,j,opts={}){
   return {sign:0};
 }
 
-function winnerState(ids,data,db){
+function winnerState(ids,data,db,opts={}){
   const h=h2hCandidates(ids,data),beaten=new Set(),unknown=[];
   const statuses=[];
   for(let ai=0;ai<h.length;ai++)for(let bi=ai+1;bi<h.length;bi++){
@@ -84,7 +84,7 @@ function winnerState(ids,data,db){
   for(const s of statuses)if(s.split&&contenders.includes(s.i)&&contenders.includes(s.j))unknown.push(s.split);
   return {winners:contenders,split:unknown[0]||null};
 }
-function findSplit(data,db){
+function findSplit(data,db,opts={}){
   const groups=new Map();data.rp.forEach((value,i)=>{if(!groups.has(value))groups.set(value,[]);groups.get(value).push(i)});
   const seen=new Set();
   function explore(ids){
