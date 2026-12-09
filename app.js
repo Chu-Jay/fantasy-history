@@ -766,7 +766,12 @@ else{
       }
     };
     scenarioWorker.onerror=e=>{const target=root.querySelector('#scenarioResults');if(target)target.innerHTML=`<p class="muted">Scenario engine error: ${esc(e.message||'Unknown error')}</p>`};
-    scenarioWorker.postMessage({type:'calculate',token,pairs});
+    scenarioWorker.postMessage({
+  type:'calculate',
+  token,
+  pairs,
+  includeTies:includeScenarioTies
+});
   }catch(e){root.innerHTML=header+`<p class="muted">Scenario calculations require Web Worker support: ${esc(e.message)}</p>`}
 }
 function setupPlayoffMachinePage(){
