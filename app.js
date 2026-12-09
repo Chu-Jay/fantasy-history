@@ -376,7 +376,7 @@ function regularGamePairs(year){
 }
 // Exact clinching scenarios run in a dedicated Web Worker. User picks and
 // projected point entries never influence these public/actual scenarios.
-let includeScenarioTies=true;
+let includeScenarioTies=false;
 let scenarioWorker=null,scenarioToken=0,actualScenarioMarks=new Map();
 let scenarioMarksWorker=null,scenarioMarksToken=0,projectedScenarioMarks=new Map();
 let projectedMarksTimer=null,scenarioYear='';
@@ -666,6 +666,11 @@ root.querySelector('#scenarioTeamSelect').addEventListener('change',e=>{
   showSelectedScenarios();
 });
 
+  root.querySelector('#scenarioTiesToggle').addEventListener('click',()=>{
+  includeScenarioTies=!includeScenarioTies;
+  renderNextWeekScenarios();
+});
+
   let scenarioResult=null;
   function showSelectedScenarios(){
     const target=root.querySelector('#scenarioResults');if(!target||!scenarioResult)return;
@@ -747,7 +752,10 @@ else{
   return `<div class="scenario-milestone"><h4>${esc(level.label)}</h4>${paragraphs.map(result=>`<p>${esc(result)}</p>`).join('')}</div>`;
 }).join('');
 
-    target.innerHTML=(data.finalWeek?'<p class="muted scenario-explanation">Week 14 conditions use exact Points For and Points Against, including multi-team H2H and unresolved coin flips.</p>':'<p class="muted scenario-explanation">Results are verified against every feasible remaining win, loss, and tie.</p>')+(blocks||'<p class="muted scenario-empty">No clinching/elimination scenarios found for this team.</p>');
+target.innerHTML=(data.finalWeek
+  ?'<p class="muted scenario-explanation">Week 14 conditions use exact Points For and Points Against, including multi-team H2H and unresolved coin flips.</p>'
+  :`<p class="muted scenario-explanation">Results are verified against every feasible remaining ${includeScenarioTies?'win, loss, and tie':'win and loss'}.</p>`
+)+(blocks||'<p class="muted scenario-empty">No clinching/elimination scenarios found for this team.</p>');
   }
   if(!window.Worker){root.innerHTML=header+'<p class="muted">This browser does not support background scenario calculations.</p>';return}
   if(scenarioWorker){scenarioWorker.terminate();scenarioWorker=null}
