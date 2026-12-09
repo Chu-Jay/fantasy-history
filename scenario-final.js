@@ -85,19 +85,36 @@ function winnerState(ids,data,db,opts={}){
   return {winners:contenders,split:unknown[0]||null};
 }
 function findSplit(data,db,opts={}){
-  const groups=new Map();data.rp.forEach((value,i)=>{if(!groups.has(value))groups.set(value,[]);groups.get(value).push(i)});
+  const groups=new Map();data.rp.forEach((value,i)=>{
+    if(!groups.has(value))groups.set(value,[]);
+    groups.get(value).push(i)
+  });
   const seen=new Set();
+
   function explore(ids){
     if(ids.length<2)return null;
-    const key=ids.reduce((m,i)=>m|(1<<i),0);if(seen.has(key))return null;seen.add(key);
+    const key=ids.reduce((m,i)=>m|(1<<i),0);
+    if(seen.has(key))return null;
+    seen.add(key);
+
     const state=winnerState(ids,data,db,opts);
-    for(const w of state.winners){const split=explore(ids.filter(i=>i!==w));if(split)return split}
+
+    if(state.split)return state.split;
+
+    for(const w of state.winners){
+      const split=explore(ids.filter(i=>i!==w));
+      if(split)return split;
+    }
     return null;
   }
-  for(const ids of groups.values()){const split=explore(ids);if(split)return split}
+
+  for(const ids of groups.values()){
+    const split=explore(ids);
+    if(split)return split;
+  }
   return null;
 }
-function outcomeRanks(data,db){
+function outcomeRanks(data,db,opts={}){
   const n=data.n,min=Array(n).fill(n),max=Array(n).fill(1);
   const groups=[...new Map(data.rp.map((v,i)=>[v,(data.rp.map((x,j)=>x===v?j:-1).filter(x=>x>=0))])).entries()]
     .sort((a,b)=>b[0]-a[0]).map(([_,v])=>v);
