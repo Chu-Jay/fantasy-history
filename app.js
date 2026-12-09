@@ -376,6 +376,7 @@ function regularGamePairs(year){
 }
 // Exact clinching scenarios run in a dedicated Web Worker. User picks and
 // projected point entries never influence these public/actual scenarios.
+let includeScenarioTies=true;
 let scenarioWorker=null,scenarioToken=0,actualScenarioMarks=new Map();
 let scenarioMarksWorker=null,scenarioMarksToken=0,projectedScenarioMarks=new Map();
 let projectedMarksTimer=null,scenarioYear='';
@@ -645,9 +646,23 @@ function renderNextWeekScenarios(){
   const header=`<h2>Week ${week} Clinching &amp; Elimination Scenarios</h2>`;
   const owners=[...new Set(pairs.flatMap(g=>[g.a,g.b]))].sort((a,b)=>teamInfo(year,a,a).team.localeCompare(teamInfo(year,b,b).team));
   if(!owners.includes(selectedScenarioOwner))selectedScenarioOwner=owners[0]||'';
-  const selector=`<div class="scenario-picker"><label for="scenarioTeamSelect">Select a team</label><select id="scenarioTeamSelect">${owners.map(o=>`<option value="${esc(o)}" ${o===selectedScenarioOwner?'selected':''}>${esc(teamInfo(year,o,o).team)}</option>`).join('')}</select></div>`;
+  const selector=`
+  <div class="scenario-picker">
+    <label for="scenarioTeamSelect">Select a team</label>
+    <select id="scenarioTeamSelect">
+      ${owners.map(o=>`<option value="${esc(o)}" ${o===selectedScenarioOwner?'selected':''}>${esc(teamInfo(year,o,o).team)}</option>`).join('')}
+    </select>
+    <button type="button" id="scenarioTiesToggle"
+      aria-pressed="${includeScenarioTies}">
+      ${includeScenarioTies?'Ties: On':'Ties: Off'}
+    </button>
+  </div>`;<label for="scenarioTeamSelect">Select a team</label><select id="scenarioTeamSelect">${owners.map(o=>`<option value="${esc(o)}" ${o===selectedScenarioOwner?'selected':''}>${esc(teamInfo(year,o,o).team)}</option>`).join('')}</select></div>`;
   root.innerHTML=header+selector+'<div id="scenarioResults"><p class="muted" id="scenarioStatus">Checking every possible outcome using the remaining schedule and head-to-head tiebreakers…</p></div>';
   root.querySelector('#scenarioTeamSelect').addEventListener('change',e=>{selectedScenarioOwner=e.target.value;showSelectedScenarios()});
+  root.querySelector('#scenarioTiesToggle').addEventListener('click',()=>{
+  includeScenarioTies=!includeScenarioTies;
+  renderNextWeekScenarios();
+});
   let scenarioResult=null;
   function showSelectedScenarios(){
     const target=root.querySelector('#scenarioResults');if(!target||!scenarioResult)return;
