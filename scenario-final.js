@@ -47,20 +47,36 @@ function metricVars(data,i,j,metric){
   if(metric==='pf')return {i:data.scoreVar[i],j:data.scoreVar[j],offset:data.pf[i]-data.pf[j]};
   return {i:data.opponent[i]>=0?data.opponent[i]:data.n,j:data.opponent[j]>=0?data.opponent[j]:data.n,offset:data.pa[i]-data.pa[j]};
 }
-function comparison(data,db,i,j){
-  const p=metricVars(data,i,j,'pf'),pr=db.range(p.i,p.j),lo=pr[0]+p.offset,hi=pr[1]+p.offset;
-  if(lo>=1)return {sign:1};if(hi<=-1)return {sign:-1};
-  if(lo<0||hi>0)return {split:{metric:'pf',i,j}};
-  const a=metricVars(data,i,j,'pa'),ar=db.range(a.i,a.j),al=ar[0]+a.offset,ah=ar[1]+a.offset;
-  if(al>=1)return {sign:1};if(ah<=-1)return {sign:-1};
-  if(al<0||ah>0)return {split:{metric:'pa',i,j}};
-  return {sign:0}; // all known tiebreakers equal -> ESPN coin flip
+
+function comparison(data,db,i,j,opts={}){
+  if(opts.includePF!==false){
+    const p=metricVars(data,i,j,'pf');
+    const pr=db.range(p.i,p.j);
+    const lo=pr[0]+p.offset,hi=pr[1]+p.offset;
+
+    if(lo>=1)return {sign:1};
+    if(hi<=-1)return {sign:-1};
+    if(lo<0||hi>0)return {split:{metric:'pf',i,j}};
+  }
+
+  if(opts.includePA!==false){
+    const a=metricVars(data,i,j,'pa');
+    const ar=db.range(a.i,a.j);
+    const al=ar[0]+a.offset,ah=ar[1]+a.offset;
+
+    if(al>=1)return {sign:1};
+    if(ah<=-1)return {sign:-1};
+    if(al<0||ah>0)return {split:{metric:'pa',i,j}};
+  }
+
+  return {sign:0};
 }
+
 function winnerState(ids,data,db){
   const h=h2hCandidates(ids,data),beaten=new Set(),unknown=[];
   const statuses=[];
   for(let ai=0;ai<h.length;ai++)for(let bi=ai+1;bi<h.length;bi++){
-    const i=h[ai],j=h[bi],res=comparison(data,db,i,j);
+    const i=h[ai],j=h[bi],res=comparison(data,db,i,j,opts);
     statuses.push({i,j,...res});
     if(res.sign===1)beaten.add(j);if(res.sign===-1)beaten.add(i);
   }
@@ -74,7 +90,7 @@ function findSplit(data,db){
   function explore(ids){
     if(ids.length<2)return null;
     const key=ids.reduce((m,i)=>m|(1<<i),0);if(seen.has(key))return null;seen.add(key);
-    const state=winnerState(ids,data,db);if(state.split)return state.split;
+    const state=winnerState(ids,data,db,opts);
     for(const w of state.winners){const split=explore(ids.filter(i=>i!==w));if(split)return split}
     return null;
   }
@@ -93,7 +109,7 @@ function outcomeRanks(data,db){
       const localMin=Array(n).fill(n),localMax=Array(n).fill(1);
       if(rem.length===1){localMin[rem[0]]=1;localMax[rem[0]]=1}
       else{
-        const w=winnerState(rem,data,db);
+        const w=winnerState(rem,data,db,opts);
         if(w.split)throw Error('Undetermined scoring comparison reached terminal ranking.');
         for(const top of w.winners){
           localMin[top]=1;localMax[top]=Math.max(localMax[top],1);
@@ -132,9 +148,9 @@ function evaluateFinalState(config,pairs,outcomes,opts={}){
   const cap=opts.cap||400000;
   function solve(bounds){
     nodes++;if(nodes>cap)throw Error(`Week 14 symbolic search exceeded ${cap.toLocaleString()} regions; no incomplete scenarios will be claimed.`);
-    const undecided=findSplit(data,bounds);
+    const undecided=findSplit(data,bounds,opts);
     if(!undecided){
-      leaves++;const ranks=outcomeRanks(data,bounds);
+      leaves++;const ranks=outcomeRanks(data,bounds,opts);
       return Array.from({length:targets},(_,k)=>{
         const i=Math.floor(k/7),z=k%7,n=z===6?0:z+1;
         const good=n===0?ranks.min[i]>6:ranks.max[i]<=n;
