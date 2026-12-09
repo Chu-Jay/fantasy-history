@@ -377,6 +377,8 @@ function regularGamePairs(year){
 // Exact clinching scenarios run in a dedicated Web Worker. User picks and
 // projected point entries never influence these public/actual scenarios.
 let includeScenarioTies=false;
+let includeScenarioPF=true;
+let includeScenarioPA=false;
 let scenarioWorker=null,scenarioToken=0,actualScenarioMarks=new Map();
 let scenarioMarksWorker=null,scenarioMarksToken=0,projectedScenarioMarks=new Map();
 let projectedMarksTimer=null,scenarioYear='';
@@ -657,6 +659,13 @@ const selector=`
       aria-pressed="${includeScenarioTies}">
       ${includeScenarioTies?'Ties: On':'Ties: Off'}
     </button>
+    <button id="scenarioPFToggle">
+  PF: ${includeScenarioPF ? 'On' : 'Off'}
+</button>
+
+<button id="scenarioPAToggle">
+  PA: ${includeScenarioPA ? 'On' : 'Off'}
+</button>
   </div>`;
 
 root.innerHTML=header+selector+'<div id="scenarioResults"><p class="muted" id="scenarioStatus">Checking every possible outcome using the remaining schedule and head-to-head tiebreakers…</p></div>';
@@ -666,8 +675,18 @@ root.querySelector('#scenarioTeamSelect').addEventListener('change',e=>{
   showSelectedScenarios();
 });
 
-  root.querySelector('#scenarioTiesToggle').addEventListener('click',()=>{
+root.querySelector('#scenarioTiesToggle').addEventListener('click',()=>{
   includeScenarioTies=!includeScenarioTies;
+  renderNextWeekScenarios();
+});
+
+root.querySelector('#scenarioPFToggle').addEventListener('click',()=>{
+  includeScenarioPF=!includeScenarioPF;
+  renderNextWeekScenarios();
+});
+
+root.querySelector('#scenarioPAToggle').addEventListener('click',()=>{
+  includeScenarioPA=!includeScenarioPA;
   renderNextWeekScenarios();
 });
 
@@ -781,7 +800,9 @@ target.innerHTML=(data.finalWeek
   type:'calculate',
   token,
   pairs,
-  includeTies:includeScenarioTies
+  includeTies:includeScenarioTies,
+includePF:includeScenarioPF,
+includePA:includeScenarioPA
 });
   }catch(e){root.innerHTML=header+`<p class="muted">Scenario calculations require Web Worker support: ${esc(e.message)}</p>`}
 }
