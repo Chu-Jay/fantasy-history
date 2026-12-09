@@ -377,7 +377,7 @@ function regularGamePairs(year){
 // Exact clinching scenarios run in a dedicated Web Worker. User picks and
 // projected point entries never influence these public/actual scenarios.
 let includeScenarioTies=false;
-let includeScenarioPF=true;
+let includeScenarioPF=false;
 let includeScenarioPA=false;
 let scenarioWorker=null,scenarioToken=0,actualScenarioMarks=new Map();
 let scenarioMarksWorker=null,scenarioMarksToken=0,projectedScenarioMarks=new Map();
@@ -663,7 +663,7 @@ const selector=`
   PF: ${includeScenarioPF ? 'On' : 'Off'}
 </button>
 
-<button id="scenarioPAToggle">
+<button id="scenarioPAToggle" ${includeScenarioPF ? '' : 'disabled'}>
   PA: ${includeScenarioPA ? 'On' : 'Off'}
 </button>
   </div>`;
@@ -682,6 +682,11 @@ root.querySelector('#scenarioTiesToggle').addEventListener('click',()=>{
 
 root.querySelector('#scenarioPFToggle').addEventListener('click',()=>{
   includeScenarioPF=!includeScenarioPF;
+
+  if(!includeScenarioPF){
+    includeScenarioPA=false;
+  }
+
   renderNextWeekScenarios();
 });
 
